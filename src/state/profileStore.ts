@@ -130,17 +130,13 @@ export function createDefaultProfile(): ExtendedPlayerProfile {
   };
 }
 
-export function loadProfile(): ExtendedPlayerProfile {
-  if (typeof window === 'undefined') return createDefaultProfile();
+export function sanitizeProfile(raw: unknown): ExtendedPlayerProfile {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultProfile();
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return createDefaultProfile();
     }
 
-    const record = parsed as Record<string, unknown>;
+    const record = raw as Record<string, unknown>;
     const fallback = createDefaultProfile();
 
     const sanitizedOwned: Record<number, number> = {};
@@ -257,6 +253,55 @@ export function loadProfile(): ExtendedPlayerProfile {
   } catch {
     return createDefaultProfile();
   }
+}
+
+export function loadProfile(): ExtendedPlayerProfile {
+  if (typeof window === 'undefined') return createDefaultProfile();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultProfile();
+    return sanitizeProfile(JSON.parse(raw) as unknown);
+  } catch {
+    return createDefaultProfile();
+  }
+}
+
+export interface BndSaveSummary {
+  rank: OpponentRank;
+  points: number;
+  cumulativePoints: number;
+  cardsCollected: number;
+  totalCards: number;
+  totalWins: number;
+  sandboxUnlockAll: boolean;
+}
+
+export function buildBndSummary(profile: ExtendedPlayerProfile): BndSaveSummary {
+  const totalWins = Object.values(profile.npcWins).reduce((sum, count) => sum + count, 0);
+  return {
+    rank: getRankForCumulativePoints(profile.cumulativePoints),
+    points: profile.points,
+    cumulativePoints: profile.cumulativePoints,
+    cardsCollected: profile.everCollected.length,
+    totalCards: ALL_CARDS.length,
+    totalWins,
+    sandboxUnlockAll: profile.sandboxUnlockAll,
+  };
+}
+
+export function isDefaultStarterProfile(profile: ExtendedPlayerProfile): boolean {
+  const def = createDefaultProfile();
+  return (
+    profile.points === def.points &&
+    profile.cumulativePoints === def.cumulativePoints &&
+    profile.everCollected.length === def.everCollected.length &&
+    profile.lostCards.length === 0 &&
+    !profile.sandboxUnlockAll &&
+    Object.keys(profile.npcWins).length === 0 &&
+    Object.keys(profile.npcClaimedCards).length === 0 &&
+    profile.activeDeckId === def.activeDeckId &&
+    JSON.stringify(profile.decks) === JSON.stringify(def.decks)
+  );
 }
 
 export function saveProfile(profile: ExtendedPlayerProfile): void {

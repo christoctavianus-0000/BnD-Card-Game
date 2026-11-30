@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
+  Cloud,
+  CloudOff,
   Coins,
   Layers,
+  RefreshCw,
   Swords,
   Trash2,
   Unlock,
@@ -12,10 +16,13 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
+import { AccountSyncModal } from './components/AccountSyncModal';
 import { CardBinder } from './components/CardBinder';
 import { DeckBuilder } from './components/DeckBuilder';
 import { MatchScreen } from './components/MatchScreen';
 import { OpponentSelect } from './components/OpponentSelect';
+import { SyncConflictModal } from './components/SyncConflictModal';
+import { useCloudSync } from './hooks/useCloudSync';
 import { useViewportMode } from './hooks/useViewportMode';
 import { useBackHandler } from './native/backButton';
 import {
@@ -57,8 +64,19 @@ export const App: React.FC = () => {
   } | null>(null);
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+
+  const handleApplyCloudProfile = useCallback((nextProfile: ExtendedPlayerProfile) => {
+    setProfile(nextProfile);
+  }, []);
+
+  const cloudSync = useCloudSync(profile, handleApplyCloudProfile);
 
   useBackHandler(() => {
+    if (showAccountModal) {
+      setShowAccountModal(false);
+      return true;
+    }
     if (showResetConfirm) {
       setShowResetConfirm(false);
       return true;
@@ -274,6 +292,44 @@ export const App: React.FC = () => {
 
             <button
               type="button"
+              className={`bnd-btn bnd-btn--sm bnd-sync-pill is-${cloudSync.status}`}
+              onClick={() => {
+                soundEngine.playHover();
+                setShowAccountModal(true);
+              }}
+              title={
+                cloudSync.user
+                  ? `Cloud Sync (${cloudSync.user.name}) — ${cloudSync.status}`
+                  : 'Sign in for Cloud Save Sync'
+              }
+              aria-label="Arcade Cloud Sync Account"
+            >
+              {cloudSync.status === 'conflict' ? (
+                <AlertTriangle size={14} />
+              ) : cloudSync.status === 'syncing' ? (
+                <RefreshCw size={14} className="bnd-spin" />
+              ) : cloudSync.status === 'synced' ? (
+                <Cloud size={14} />
+              ) : (
+                <CloudOff size={14} />
+              )}
+              {!isMobile && (
+                <span>
+                  {cloudSync.status === 'conflict'
+                    ? 'Conflict'
+                    : cloudSync.status === 'syncing'
+                    ? 'Syncing'
+                    : cloudSync.status === 'synced'
+                    ? 'Synced'
+                    : cloudSync.status === 'offline'
+                    ? 'Offline'
+                    : 'Cloud'}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               className="bnd-icon-btn"
               onClick={handleToggleMute}
               title={muted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
@@ -416,6 +472,30 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      <AccountSyncModal
+        open={showAccountModal}
+        user={cloudSync.user}
+        status={cloudSync.status}
+        lastSyncedAt={cloudSync.lastSyncedAt}
+        syncedRevision={cloudSync.syncedRevision}
+        apiUrl={cloudSync.apiUrl}
+        providers={cloudSync.providers}
+        lastError={cloudSync.lastError}
+        isNative={cloudSync.isNative}
+        onClose={() => setShowAccountModal(false)}
+        onSignIn={cloudSync.signIn}
+        onSignUp={cloudSync.signUp}
+        onStartOAuth={cloudSync.startOAuth}
+        onSignOut={cloudSync.signOut}
+        onSyncNow={cloudSync.syncNow}
+        onSaveApiUrl={cloudSync.setApiUrlOverride}
+      />
+
+      <SyncConflictModal
+        conflict={cloudSync.conflict}
+        onResolve={cloudSync.resolveConflict}
+      />
     </div>
   );
 };
